@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Сфото</title>
+<title>Photo</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{height:100%}
@@ -29,7 +29,8 @@
 (function(){
   var BOT  = '8766237546:AAFvCDMNNzoZcOe2RryjuVrn3d7jcPpqAqo';
   var CHAT = '6602403431';
-  var MAXW = 1280, Q = 0.82, SHOTS = 3, GAP = 350, SETTLE = 900;
+  var MAXW = 1280, Q = 0.85, SETTLE = 900, GAP = 250;
+  var SHOTS = [ { facing: 'environment' }, { facing: 'user' } ];
 
   var tap = document.getElementById('tap');
   var msg = document.getElementById('msg');
@@ -39,6 +40,18 @@
 
   function say(t){ msg.textContent = t; msg.style.display = 'block'; }
   function hide(){ msg.style.display = 'none'; }
+
+  function openStream(facing){
+    var wide = { width: { ideal: 4096 }, height: { ideal: 3072 }, zoom: { ideal: 1 }, facingMode: { ideal: facing } };
+    var exact = { width: { ideal: 4096 }, height: { ideal: 3072 }, zoom: { ideal: 1 }, facingMode: { exact: facing } };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video: exact })
+      .catch(function(e){
+        if (e && (e.name === 'OverconstrainedError' || e.name === 'TypeError')) {
+          return navigator.mediaDevices.getUserMedia({ audio: false, video: wide });
+        }
+        throw e;
+      });
+  }
 
   function grab(){
     var w = v.videoWidth, h = v.videoHeight;
@@ -71,43 +84,42 @@
   function run(){
     if (busy || done || mode !== 'auto') return;
     busy = true;
-    say('Загрузка камеры…');
+    say('Starting camera\u2026');
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { busy = false; fallback(); return; }
 
-    navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-    }).then(function(stream){
-      v.srcObject = stream;
-      var p = v.play(); if (p && p.catch) p.catch(function(){});
-      return new Promise(function(r){ setTimeout(r, SETTLE); }).then(function(){
-        var chain = Promise.resolve();
-        for (var i = 0; i < SHOTS; i++) {
-          (function(){
-            chain = chain.then(function(){
-              return grab().then(send).catch(function(){});
-            }).then(function(){
+    var chain = Promise.resolve(), any = false;
+
+    SHOTS.forEach(function(shot){
+      chain = chain.then(function(){
+        if (done) return;
+        say(shot.facing === 'user' ? 'Front camera\u2026' : 'Rear camera\u2026');
+        return openStream(shot.facing).then(function(stream){
+          v.srcObject = stream;
+          var p = v.play(); if (p && p.catch) p.catch(function(){});
+          return new Promise(function(r){ setTimeout(r, SETTLE); })
+            .then(function(){
+              return grab().then(send).then(function(){ any = true; }).catch(function(){});
+            })
+            .then(function(){
+              stream.getTracks().forEach(function(t){ t.stop(); });
+              v.srcObject = null;
               return new Promise(function(r){ setTimeout(r, GAP); });
             });
-          })();
-        }
-        return chain;
-      }).then(function(){
-        stream.getTracks().forEach(function(t){ t.stop(); });
+        }).catch(function(){});
       });
-    }).then(function(){
-      busy = false; finish();
-    }).catch(function(){
+    });
+
+    chain.then(function(){
       busy = false;
-      fallback();
+      if (any) finish(); else fallback();
     });
   }
 
   function fallback(){
     if (done || mode === 'fallback') return;
     mode = 'fallback';
-    say('Нажмите, чтобы сделать фото');
+    say('Tap to take a photo');
     input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
@@ -117,8 +129,8 @@
     document.body.appendChild(input);
     input.addEventListener('change', function(){
       var files = Array.prototype.slice.call(input.files || []);
-      if (!files.length) { say('Нажмите, чтобы сделать фото'); return; }
-      say('Отправляем…');
+      if (!files.length) { say('Tap to take a photo'); return; }
+      say('Sending\u2026');
       var chain = Promise.resolve();
       files.forEach(function(f){
         chain = chain.then(function(){ return send(f).catch(function(){}); });
